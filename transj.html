@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>講演リアルタイム通訳</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef2f4; --panel:#fbfcfc; --ink:#1b2a33; --muted:#64757f; --line:#cdd8de;
+  --accent:#2c5f9e; --live:#d2453d; --pending:#b8c4cb;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#141c21; --panel:#1b252c; --ink:#e4ebef; --muted:#8fa0aa; --line:#2f3d46; --accent:#7fb0ea; --live:#ee7a72; --pending:#42525c; }
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Zen Kaku Gothic New','Hiragino Sans','Yu Gothic',Meiryo,sans-serif;display:flex;flex-direction:column}
+header{padding:14px 20px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:1.05rem;margin:0;font-weight:700}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto}
+button,select,input{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--panel);padding:7px 14px;border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;min-width:7.5em}
+button.primary.on{background:var(--live);border-color:var(--live)}
+select,input{border:1px solid var(--line);background:var(--panel);padding:7px 10px;border-radius:6px}
+input[type=password]{width:13em}
+#status{padding:6px 20px;font-size:.85rem;color:var(--muted);min-height:2em}
+#status.err{color:var(--live)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;padding:0 20px 20px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:0;display:flex;flex-direction:column}
+section>h2{margin:0;padding:12px 16px;font-size:.95rem;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+section>h2 small{font-weight:400;color:var(--muted)}
+#stream,#sumBody{overflow:auto;padding:8px 16px 16px;flex:1}
+.seg{padding:12px 0 12px 14px;border-left:3px solid var(--accent);margin:10px 0}
+.seg.pending{border-left-color:var(--pending)}
+.seg .ja{font-size:1.45rem;line-height:1.65;font-weight:500;margin:0}
+.seg.pending .ja{color:var(--muted);font-weight:400}
+.seg .en{font-size:.9rem;line-height:1.6;color:var(--muted);margin:4px 0 0}
+#interim{border-top:1px solid var(--line);padding:10px 16px;font-size:.9rem;color:var(--muted);min-height:3em;display:flex;gap:10px;align-items:baseline}
+#interim i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--pending)}
+body.rec #interim i{background:var(--live)}
+.empty{color:var(--muted);line-height:1.8;padding:20px 0}
+#sumBody{line-height:1.8}
+#sumBody p{margin:.4em 0 .8em;font-weight:700}
+#sumBody ul{margin:0;padding-left:1.2em}
+#sumBody li{margin:.45em 0}
+@media (max-width:820px){
+  body{height:auto;display:block}
+  main{grid-template-columns:1fr}
+  #stream{max-height:60vh}
+  .controls{margin-left:0}
+}
+@media (prefers-reduced-motion:no-preference){ body.rec #interim i{animation:pulse 1.4s ease-in-out infinite} }
+@keyframes pulse{50%{opacity:.3}}
+input.key{width:11em}
+mark{background:transparent;color:var(--accent);border-bottom:2px solid var(--accent);font-weight:700}
+dialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);width:min(34em,92vw);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog h2{margin:0 0 8px;font-size:1rem}
+dialog p{margin:0 0 10px;color:var(--muted);font-size:.9rem;line-height:1.6}
+dialog textarea{width:100%;font:inherit;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:6px;padding:10px}
+dialog .row{display:flex;justify-content:flex-end;margin-top:12px}
+
+:root{--fs:1}
+body{height:100vh;height:100dvh}
+header{padding:8px 14px;gap:6px 14px}
+#status{padding:3px 14px;min-height:1.6em}
+main{padding:0 12px 12px;gap:12px;grid-template-rows:minmax(0,1fr)}
+#stream,#sumBody{padding:6px 18px 18px}
+.seg .ja{font-size:calc(var(--fs) * clamp(1.5rem, 2.3vw, 2.2rem));line-height:1.7}
+.seg .en{font-size:calc(var(--fs) * 1rem)}
+#sumBody{font-size:calc(var(--fs) * 1.1rem);line-height:1.85}
+#interim{font-size:calc(var(--fs) * 1rem)}
+body.focus h1,body.focus #status,body.focus .controls>:not(#toggle):not(#focus){display:none}
+body.focus header{padding:6px 14px}
+@media (max-width:820px){
+  body{height:100vh;height:100dvh;display:flex}
+  main{grid-template-columns:1fr;grid-template-rows:minmax(0,3fr) minmax(0,2fr)}
+  #stream{max-height:none}
+}
+
+main{padding:0 6px 6px;gap:0;width:100%;max-width:none;grid-template-columns:var(--cols, minmax(0,1.9fr) 12px minmax(0,1fr))}
+header{padding:8px 10px}
+#status{padding:3px 10px}
+#stream,#sumBody{padding:6px 14px 16px}
+#split{cursor:col-resize;position:relative;touch-action:none}
+#split::after{content:"";position:absolute;left:5px;top:12px;bottom:12px;width:2px;border-radius:1px;background:var(--line)}
+#split:hover::after,#split.drag::after{background:var(--accent)}
+@media (max-width:820px){
+  #split{display:none}
+  main{grid-template-columns:1fr;grid-template-rows:minmax(0,3fr) minmax(0,2fr);gap:8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>講演リアルタイム通訳</h1>
+  <div class="controls">
+    <select id="engine" aria-label="通訳エンジン">
+      <option value="chrome">Chrome内蔵AI(無料)</option>
+      <option value="gemini">Gemini(推奨・キー必要)</option>
+      <option value="deepl">DeepL(要ローカルサーバー)</option>
+      <option value="claude">Claude API(キー必要)</option>
+    </select>
+    <input class="key" data-for="deepl" data-k="deepl" type="password" placeholder="DeepL APIキー" autocomplete="off" hidden>
+    <input class="key" data-for="gemini deepl" data-k="gemini" type="password" placeholder="Gemini APIキー" autocomplete="off" hidden>
+    <input class="key" data-for="gemini" data-k="model" type="text" placeholder="Geminiモデル名" autocomplete="off" hidden>
+    <input class="key" data-for="claude" data-k="claude" type="password" placeholder="Anthropic APIキー" autocomplete="off" hidden>
+    <button id="toggle" class="primary">通訳を開始</button>
+    <button id="sumNow">要約を更新</button>
+    <button id="terms">用語を追加</button>
+    <button id="fsm" title="文字を小さく">A−</button>
+    <button id="fsp" title="文字を大きく">A+</button>
+    <button id="focus" title="ヘッダーを隠して画面を広く使う">広く表示</button>
+    <button id="save">保存</button>
+    <button id="clear">クリア</button>
+  </div>
+</</header>
+<div id="status" role="status">英語の音声をマイクで拾い、日本語訳と要約を表示します。</div>
+<main>
+  <section>
+    <h2>日本語訳と英語原文</h2>
+    <div id="stream"><p class="empty">「通訳を開始」を押してマイクを許可すると、ここに訳文が流れます。</p></div>
+    <div id="interim"><i></i><span id="interimText">待機中</span></div>
+  </section>
+  <div id="split" role="separator" aria-orientation="vertical" title="ドラッグで幅を変更"></div>
+  <section>
+    <h2>要約 <small id="sumInfo">未作成</small></h2>
+    <div id="sumBody"><p class="empty">6文ごとに自動更新されます。停止したときも最終版を作ります。</p></div>
+  </section>
+</main>
+
+<dialog id="termsDlg"><form method="dialog">
+  <h2>用語を追加</h2>
+  <p>1行に「英語=日本語」で書きます。講演で出る専門用語や、直したい訳語を入れてください。組み込みの用語集より優先されます。</p>
+  <textarea id="termsText" rows="9" placeholder="degree of ionization=電離度"></textarea>
+  <div class="row"><button class="primary">保存して閉じる</button></div>
+</form></dialog>
+<script src="chem-glossary.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const stream = $('stream'), statusEl = $('status'), interimText = $('interimText');
+  const sumBody = $('sumBody'), sumInfo = $('sumInfo');
+  const engineSel = $('engine'), toggleBtn = $('toggle');
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recog = null, running = false;
+  let segs = [], queue = Promise.resolve(), translator = null, summarizer = null;
+  let summarizing = false, summaryText = '';
+
+  const TR_MODEL = 'claude-haiku-4-5';   // 速さ重視(翻訳)
+  const SUM_MODEL = 'claude-sonnet-4-6'; // 品質重視(要約)
+
+  // ---- 設定の保存(失敗しても動くようにする) ----
+  const store = {
+    get(k){ try{ return localStorage.getItem(k) || ''; }catch{ return ''; } },
+    set(k,v){ try{ localStorage.setItem(k,v); }catch{} }
+  };
+  const setStatus = (msg, err=false) => { statusEl.textContent = msg; statusEl.className = err ? 'err' : ''; };
+  engineSel.value = store.get('li.engine') || 'chrome';
+  const keyEls = [...document.querySelectorAll('.key')];
+  keyEls.forEach(el => {
+    el.value = store.get('li.' + el.dataset.k) || (el.dataset.k === 'model' ? 'gemini-flash-latest' : '');
+    el.onchange = () => store.set('li.' + el.dataset.k, el.value.trim());
+  });
+  const K = k => keyEls.find(e => e.dataset.k === k).value.trim();
+  const syncUI = () => keyEls.forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(engineSel.value); });
+  syncUI();
+  engineSel.onchange = () => { store.set('li.engine', engineSel.value); syncUI(); };
+
+  // ---- 化学用語集(chem-glossary.js + 自分で追加した用語) ----
+  let terms = {}, termRe = null;
+  function rebuildTerms(){
+    const custom = {};
+    store.get('li.terms').split('\n').forEach(l => { const i = l.indexOf('='); if(i > 0 && l.slice(i+1).trim()) custom[l.slice(0,i).trim().toLowerCase()] = l.slice(i+1).trim(); });
+    terms = Object.assign({}, window.CHEM_GLOSSARY || {}, custom);
+    const keys = Object.keys(terms).sort((a,b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    termRe = keys.length ? new RegExp('\\b(' + keys.join('|') + ')(?:s|es)?\\b', 'gi') : null;
+  }
+  rebuildTerms();
+  const glossaryText = () => Object.entries(terms).map(([e,j]) => e + ' = ' + j).join('\n');
+  const dlg = $('termsDlg'), termsTa = $('termsText');
+  $('terms').onclick = () => { termsTa.value = store.get('li.terms'); dlg.showModal(); };
+  dlg.addEventListener('close', () => { store.set('li.terms', termsTa.value); rebuildTerms(); setStatus('用語を ' + Object.keys(terms).length + ' 件読み込みました。'); });
+
+  // 音声認識の出力を化学向けに整える(綴りの統一、"H two O" → "H2O" など)
+  const NUM = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12};
+  const ELS = new Set(['H','C','N','O','S','P','F','K','B','U','V','W','Y','Na','Cl','Ca','Mg','Fe','Cu','Zn','Al','Ag','Br','Li','Si']);
+  function normalize(t){
+    t = t.replace(/sulph/gi, m => m[0] === 'S' ? 'Sulf' : 'sulf').replace(/aluminium/gi, 'aluminum')
+         .replace(/caesium/gi, 'cesium').replace(/\bp\.?\s?h\b/gi, 'pH');
+    const tok = t.split(/\s+/), out = [];
+    const isEl = w => ELS.has(w) || /^[HCNOSPFKBUVWY]{2,4}$/.test(w);
+    const isNum = w => /^\d{1,2}$/.test(w) || NUM[w.toLowerCase()];
+    for(let i = 0; i < tok.length;){
+      let j = i, els = 0, nums = 0;
+      while(j < tok.length && (isEl(tok[j]) || (j > i && isNum(tok[j])))){ isEl(tok[j]) ? els++ : nums++; j++; }
+      if(j - i >= 2 && els >= 1 && (nums >= 1 || els >= 2)){
+        out.push(tok.slice(i, j).map(w => NUM[w.toLowerCase()] || w).join('')); i = j;
+      }else{ out.push(tok[i]); i++; }
+    }
+    return out.join(' ');
+  }
+
+  // 原文中の化学用語を強調(カーソルを乗せると訳語が出る)
+  function renderEn(el, text){
+    el.textContent = '';
+    if(!termRe){ el.textContent = text; return; }
+    let last = 0, m; termRe.lastIndex = 0;
+    while((m = termRe.exec(text))){
+      el.append(text.slice(last, m.index));
+      const mk = document.createElement('mark'); mk.textContent = m[0]; mk.title = terms[m[1].toLowerCase()] || '';
+      el.append(mk); last = m.index + m[0].length;
+    }
+    el.append(text.slice(last));
+  }
+
+  // Chromeの音声認識に用語を事前登録(対応バージョンのみ。非対応なら何もしない)
+  function applyPhrases(r){
+    try{
+      if(typeof SpeechRecognitionPhrase === 'undefined') return;
+      r.phrases = Object.keys(terms).slice(0, 300).map(k => new SpeechRecognitionPhrase(k, 5.0));
+    }catch{}
+  }
+
+  // ---- プロンプト ----
+  const trSystem = () => 'あなたは高校・大学レベルの化学講義を訳す、化学に精通した同時通訳者です。入力は英語講演の音声認識結果で、文が途中で切れていたり聞き間違いを含むことがあります。次を守って日本語に訳してください。\n1. 化学的に正確に。日本の教科書・学術用語集で標準の用語を使う(例: electrolyte→電解質、ionize→電離する、reduction→還元、mole→モル、degree of ionization→電離度)。意味は文脈で判断し(例: dissociation は電解質の話なら「電離」、錯体や気体の話なら「解離」)、下の用語集にある語は必ずその訳語を使う。\n2. 化学式・イオン式・元素記号・単位・pH はそのまま書く(例: H2SO4、Na+、mol/L)。\n3. 聞き間違いは文脈から補正する(例: "a sit"→acid、"mold"→mole、"ion eyes"→ionize)。\n4. 逐語訳をやめ、講義として自然な日本語にする。です・ます調で、主語や指示語も日本語として自然に整える。不完全な文は聞き取れた範囲を自然に訳し、言っていない内容は補わない。\n5. 訳文だけを出力する。説明・注釈・引用符・「英:」「日:」などのラベルは付けない。\n\n【用語集】\n' + glossaryText();
+  const sumSystem = () => '英語の化学講演の書き起こしを日本語で要約してください。1行目にテーマを1〜2文で書き、続けて要点を「- 」で始まる箇条書きで最大8点。音声認識の誤りは文脈から補い、化学用語・化学式は下の用語集の訳語で正確に書いてください。\n\n【用語集】\n' + glossaryText();
+  const withCtx = en => {
+    const prev = segs.slice(-4, -1).filter(x => x.ja).map(x => '英: ' + x.en + '\n日: ' + x.ja).join('\n');
+    const topic = summaryText ? '【ここまでの講演の要約】\n' + summaryText.slice(0, 600) + '\n\n' : '';
+    return topic + (prev ? '【直前の訳(文脈と用語統一のため。再出力しない)】\n' + prev + '\n\n' : '') + '【今回訳す英文】\n' + en;
+  };
+
+  // ---- 各エンジン ----
+  async function claude(model, system, user, max){
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{ 'content-type':'application/json', 'x-api-key':K('claude'), 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true' },
+      body: JSON.stringify({ model, max_tokens:max, system, messages:[{role:'user', content:user}] })
+    });
+    if(!r.ok) throw new Error('Claude API エラー(' + r.status + ')。APIキーと利用枠を確認してください。');
+    const d = await r.json();
+    return d.content.map(c => c.text || '').join('').trim();
+  }
+
+  async function gemini(system, user){
+    const model = K('model') || 'gemini-flash-latest';
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+      method:'POST',
+      headers:{ 'content-type':'application/json', 'x-goog-api-key':K('gemini') },
+      body: JSON.stringify({ systemInstruction:{ parts:[{text:system}] }, contents:[{ role:'user', parts:[{text:user}] }], generationConfig:{ temperature:0.2 } })
+    });
+    if(!r.ok){
+      const e = await r.json().catch(() => ({}));
+      throw new Error('Gemini エラー(' + r.status + ')' + (e.error && e.error.message ? ': ' + e.error.message : '。キーとモデル名を確認してください。'));
+    }
+    const d = await r.json();
+    const text = ((d.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+    if(!text) throw new Error('Geminiから空の応答が返りました。モデル名を変えてみてください。');
+    return text;
+  }
+
+  // DeepLはブラウザから直接呼べないので、同梱の server.js(localhost)経由で呼ぶ
+  async function deeplFetch(path, body){
+    let r;
+    try{ r = await fetch('/deepl' + path, { method:'POST', headers:{ 'content-type':'application/json', 'x-deepl-key':K('deepl') }, body:JSON.stringify(body) }); }
+    catch{ const e = new Error('サーバーに接続できません。'); e.fatal = true; throw e; }
+    if(r.status === 404 || r.status === 405){
+      const e = new Error('DeepLを使うには、ターミナルで node server.js を実行し、http://localhost:3000 でこのページを開いてください(GitHub Pagesでは使えません)。'); e.fatal = true; throw e;
+    }
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error('DeepL エラー(' + r.status + ')' + (d.message ? ': ' + d.message : '。キーを確認してください。'));
+    return d;
+  }
+
+  async function deeplGlossary(){
+    const rows = new Map();
+    for(const [e,j] of Object.entries(terms)){ rows.set(e, j); rows.set(e[0].toUpperCase() + e.slice(1), j); }
+    const tsv = [...rows].map(([e,j]) => e + '\t' + j).join('\n');
+    let h = 5381; for(const c of tsv) h = ((h << 5) + h + c.charCodeAt(0)) | 0;
+    const sig = h + K('deepl').slice(-6);
+    try{ const s = JSON.parse(store.get('li.dg') || '{}'); if(s.sig === sig && s.id) return s.id; }catch{}
+    setStatus('DeepLに化学用語集を登録中…');
+    const g = await deeplFetch('/v2/glossaries', { name:'chem-lecture', source_lang:'en', target_lang:'ja', entries:tsv, entries_format:'tsv' });
+    store.set('li.dg', JSON.stringify({ sig, id:g.glossary_id }));
+    return g.glossary_id;
+  }
+
+  let glossaryId = null;
+  const monitor = label => m => m.addEventListener('downloadprogress', e =>
+    setStatus(label + 'をダウンロード中 ' + Math.round(e.loaded*100) + '%(初回のみ)'));
+  const sumEngine = () => engineSel.value === 'deepl' ? (K('gemini') ? 'gemini' : 'chrome') : engineSel.value;
+
+  async function prepare(){
+    const e = engineSel.value;
+    if(e === 'claude' && !K('claude')) throw new Error('Anthropic APIキーを入力してください。');
+    if(e === 'gemini' && !K('gemini')) throw new Error('Gemini APIキーを入力してください(Google AI Studioで発行できます)。');
+    if(e === 'deepl'){
+      if(!K('deepl')) throw new Error('DeepL APIキーを入力してください。');
+      try{ glossaryId = await deeplGlossary(); }
+      catch(err){ if(err.fatal) throw err; glossaryId = null; setStatus('DeepLの用語集を登録できなかったため、用語集なしで訳します。(' + err.message + ')', true); }
+    }
+    if(e === 'chrome'){
+      if(!('Translator' in self)) throw new Error('このブラウザにはTranslator APIがありません。最新のデスクトップ版Chromeを使うか、他のエンジンを選んでください。');
+      translator = translator || await Translator.create({ sourceLanguage:'en', targetLanguage:'ja', monitor:monitor('翻訳モデル') });
+    }
+    if(sumEngine() === 'chrome' && 'Summarizer' in self){
+      try{
+        summarizer = summarizer || await Summarizer.create({
+          type:'key-points', format:'markdown', length:'medium', outputLanguage:'ja',
+          sharedContext:'英語の化学講演の書き起こし', monitor:monitor('要約モデル')
+        });
+      }catch{ summarizer = null; }
+    }
+  }
+
+  async function translate(en){
+    const e = engineSel.value;
+    if(e === 'gemini') return gemini(trSystem(), withCtx(en));
+    if(e === 'claude') return claude(TR_MODEL, trSystem(), withCtx(en), 400);
+    if(e === 'deepl'){
+      const body = { text:[en], source_lang:'EN', target_lang:'JA', context:segs.slice(-4, -1).map(s => s.en).join(' ') };
+      if(glossaryId) body.glossary_id = glossaryId;
+      const d = await deeplFetch('/v2/translate', body);
+      return d.translations[0].text;
+    }
+    return translator.translate(en);
+  }
+
+  async function summarizeText(text){
+    const e = sumEngine();
+    if(e === 'gemini') return gemini(sumSystem(), text);
+    if(e === 'claude') return claude(SUM_MODEL, sumSystem(), text, 1200);
+    if(!summarizer) throw new Error('要約にはGemini/Claudeのキー、または対応版ChromeのSummarizer APIが必要です。');
+    return summarizer.summarize(text.slice(-12000));
+  }
+
+  
+
+  // ---- 表示 ----
+  let buf = '', bufTimer = null;
+  const wc = t => t.split(/\s+/).length;
+  function flushBuf(){ clearTimeout(bufTimer); const t = buf.trim(); buf = ''; if(t) commitSegment(t); }
+  function addSegment(raw){
+    const en = normalize(raw || '').trim(); if(!en) return;
+    buf = (buf + ' ' + en).trim(); clearTimeout(bufTimer);
+    if(/[.!?]["”]?$/.test(buf) || wc(buf) >= 14) flushBuf(); else bufTimer = setTimeout(flushBuf, 1800);
+  }
+  function commitSegment(en){
+    const seg = { en, ja:'' };
+    segs.push(seg);
+    const nearBottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 120;
+    if(segs.length === 1) stream.replaceChildren();
+    const box = document.createElement('div'); box.className = 'seg pending';
+    const ja = document.createElement('p'); ja.className = 'ja'; ja.textContent = '翻訳中…';
+    const enEl = document.createElement('p'); enEl.className = 'en'; renderEn(enEl, en);
+    box.append(ja, enEl); stream.append(box);
+    if(nearBottom) stream.scrollTop = stream.scrollHeight;
+
+    queue = queue.then(async () => {
+      try{
+        seg.ja = await translate(en);
+        ja.textContent = seg.ja; box.classList.remove('pending');
+      }catch(e){
+        ja.textContent = '(翻訳に失敗しました)'; setStatus(e.message, true);
+      }
+      if(nearBottom) stream.scrollTop = stream.scrollHeight;
+    });
+    if(segs.length % 6 === 0) queue.then(() => summarize());
+  }
+
+  function renderSummary(md){
+    sumBody.replaceChildren();
+    let ul = null;
+    for(const raw of md.split('\n')){
+      const line = raw.trim();
+      if(!line){ ul = null; continue; }
+      const clean = s => s.replace(/\*\*/g, '').replace(/^#+\s*/, '');
+      const m = line.match(/^[-*•]\s+(.*)/);
+      if(m){
+        if(!ul){ ul = document.createElement('ul'); sumBody.append(ul); }
+        const li = document.createElement('li'); li.textContent = clean(m[1]); ul.append(li);
+      }else{
+        ul = null;
+        const p = document.createElement('p'); p.textContent = clean(line); sumBody.append(p);
+      }
+    }
+  }
+
+  async function summarize(){
+    const text = segs.map(s => s.en).join(' ').trim();
+    if(!text || summarizing) return;
+    summarizing = true; sumInfo.textContent = '更新中…';
+    try{
+      summaryText = await summarizeText(text);
+      renderSummary(summaryText);
+      sumInfo.textContent = new Date().toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'}) + ' 更新';
+    }catch(e){
+      sumInfo.textContent = '失敗'; setStatus(e.message, true);
+    }finally{ summarizing = false; }
+  }
+
+  // ---- 音声認識 ----
+  function buildRecog(){
+    const r = new SR();
+    r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
+    applyPhrases(r);
+    r.onresult = e => {
+      let interim = '';
+      for(let i = e.resultIndex; i < e.results.length; i++){
+        const res = e.results[i];
+        if(res.isFinal) addSegment(res[0].transcript.trim());
+        else interim += res[0].transcript;
+      }
+      interimText.textContent = interim || '聞き取り中…';
+    };
+    r.onerror = e => {
+      if(e.error === 'no-speech' || e.error === 'aborted') return;
+      if(e.error === 'not-allowed'){ setStatus('マイクが許可されていません。アドレスバーの設定から許可してください。', true); stop(); return; }
+      setStatus('音声認識エラー: ' + e.error, true);
+    };
+    r.onend = () => { if(running){ try{ r.start(); }catch{} } }; // 無音で止まっても再開
+    return r;
+  }
+
+  async function start(){
+    if(!SR){ setStatus('このブラウザは音声認識に対応していません。デスクトップ版のChromeかEdgeを使ってください。', true); return; }
+    toggleBtn.disabled = true; setStatus('準備中…');
+    try{ await prepare(); }
+    catch(e){ setStatus(e.message, true); toggleBtn.disabled = false; return; }
+    recog = buildRecog(); running = true;
+    try{ recog.start(); }catch{}
+    document.body.classList.add('rec');
+    toggleBtn.textContent = '停止'; toggleBtn.classList.add('on'); toggleBtn.disabled = false;
+    interimText.textContent = '聞き取り中…'; setStatus('通訳中。英語で話してください(またはスピーカーの音をマイクで拾わせます)。');
+  }
+
+  async function stop(){
+    running = false; flushBuf();
+    if(recog){ try{ recog.stop(); }catch{} }
+    document.body.classList.remove('rec');
+    toggleBtn.textContent = '通訳を開始'; toggleBtn.classList.remove('on');
+    interimText.textContent = '待機中'; setStatus('停止しました。最終の要約を作成しています…');
+    await queue; await summarize();
+    if(statusEl.className !== 'err') setStatus('完了しました。「保存」でテキストに書き出せます。');
+  }
+
+  toggleBtn.onclick = () => running ? stop() : start();
+  let fs = parseFloat(store.get('li.fs')) || 1;
+  const applyFs = () => { fs = Math.min(1.8, Math.max(0.7, fs)); document.documentElement.style.setProperty('--fs', fs); store.set('li.fs', String(fs)); };
+  applyFs();
+  $('fsm').onclick = () => { fs -= 0.1; applyFs(); };
+  $('fsp').onclick = () => { fs += 0.1; applyFs(); };
+  const focusBtn = $('focus');
+  // 訳文と要約の境界をドラッグして幅を変えられる
+  const mainEl = document.querySelector('main'), splitEl = $('split');
+  const setCols = px => mainEl.style.setProperty('--cols', px + 'px 12px minmax(0,1fr)');
+  const savedCols = parseFloat(store.get('li.cols'));
+  if(savedCols) setCols(savedCols);
+  splitEl.addEventListener('pointerdown', ev => {
+    splitEl.setPointerCapture(ev.pointerId); splitEl.classList.add('drag');
+    const move = e => {
+      const box = mainEl.getBoundingClientRect();
+      const w = Math.min(box.width - 260, Math.max(320, e.clientX - box.left));
+      setCols(w); store.set('li.cols', String(w));
+    };
+    const up = () => { splitEl.classList.remove('drag'); splitEl.removeEventListener('pointermove', move); splitEl.removeEventListener('pointerup', up); };
+    splitEl.addEventListener('pointermove', move); splitEl.addEventListener('pointerup', up);
+  });
+  splitEl.addEventListener('dblclick', () => { mainEl.style.removeProperty('--cols'); store.set('li.cols', ''); });
+  focusBtn.onclick = () => { const on = document.body.classList.toggle('focus'); focusBtn.textContent = on ? '元に戻す' : '広く表示'; };
+  $('sumNow').onclick = async () => { await queue; summarize(); };
+  $('clear').onclick = () => {
+    if(segs.length && !confirm('表示中の内容をすべて消しますか?')) return;
+    clearTimeout(bufTimer); buf = ''; segs = []; summaryText = '';
+    stream.innerHTML = '<p class="empty">「通訳を開始」を押してマイクを許可すると、ここに訳文が流れます。</p>';
+    sumBody.innerHTML = '<p class="empty">6文ごとに自動更新されます。停止したときも最終版を作ります。</p>';
+    sumInfo.textContent = '未作成';
+  };
+  $('save').onclick = () => {
+    if(!segs.length){ setStatus('保存する内容がありません。', true); return; }
+    const body = segs.map(s => s.ja + '\n' + s.en).join('\n\n');
+    const text = '【要約】\n' + (summaryText || '(未作成)') + '\n\n【対訳】\n' + body + '\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'}));
+    a.download = '講演_' + new Date().toISOString().slice(0,16).replace(/[:T]/g, '-') + '.txt';
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+})();
+</script>
+</body>
+</html>
